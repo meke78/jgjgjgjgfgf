@@ -1,0 +1,743 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>AR Pinch Box Studio</title>
+  <style>
+    :root {
+      --glass: rgba(12, 18, 30, 0.34);
+      --line: rgba(180, 230, 255, 0.72);
+      --text: rgba(245, 250, 255, 0.92);
+      --muted: rgba(220, 235, 255, 0.66);
+      --accent: #9be7ff;
+    }
+    * { box-sizing: border-box; }
+    html, body {
+      margin: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: #02040a;
+      color: var(--text);
+      font-family: ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      user-select: none;
+      -webkit-user-select: none;
+      touch-action: none;
+    }
+    #app {
+      position: fixed;
+      inset: 0;
+      overflow: hidden;
+      background: radial-gradient(circle at center, #08162d, #02040a 72%);
+    }
+    #webcam {
+      position: fixed;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      transform: scaleX(-1);
+      opacity: 0.98;
+      filter: saturate(1.05) contrast(1.04) brightness(0.92);
+    }
+    #threeCanvas {
+      position: fixed;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      pointer-events: none;
+    }
+    #uiLayer {
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+    }
+    .hud {
+      position: fixed;
+      left: max(18px, env(safe-area-inset-left));
+      top: max(18px, env(safe-area-inset-top));
+      width: min(370px, calc(100vw - 36px));
+      padding: 14px 15px;
+      border: 1px solid rgba(210, 240, 255, 0.18);
+      background: linear-gradient(135deg, rgba(255,255,255,0.13), rgba(255,255,255,0.045));
+      backdrop-filter: blur(18px) saturate(140%);
+      -webkit-backdrop-filter: blur(18px) saturate(140%);
+      box-shadow: 0 18px 52px rgba(0, 0, 0, 0.24), inset 0 1px 0 rgba(255,255,255,0.18);
+      border-radius: 22px;
+      letter-spacing: 0.01em;
+    }
+    .title {
+      display: flex;
+      align-items: center;
+      gap: 9px;
+      font-size: 13px;
+      font-weight: 760;
+      text-transform: uppercase;
+      letter-spacing: 0.12em;
+      margin-bottom: 9px;
+    }
+    .pulse {
+      width: 9px;
+      height: 9px;
+      border-radius: 50%;
+      background: var(--accent);
+      box-shadow: 0 0 16px var(--accent), 0 0 32px rgba(155, 231, 255, 0.42);
+    }
+    .mainStatus {
+      font-size: 18px;
+      font-weight: 750;
+      line-height: 1.15;
+      margin-bottom: 7px;
+    }
+    .hint {
+      color: var(--muted);
+      font-size: 12px;
+      line-height: 1.45;
+    }
+    .stats {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 6px 12px;
+      margin-top: 11px;
+      color: rgba(245,250,255,0.78);
+      font-size: 11px;
+      font-variant-numeric: tabular-nums;
+    }
+    .startCard {
+      position: fixed;
+      left: 50%;
+      top: 50%;
+      transform: translate(-50%, -50%);
+      width: min(440px, calc(100vw - 36px));
+      padding: 24px;
+      text-align: center;
+      border-radius: 30px;
+      border: 1px solid rgba(210, 240, 255, 0.20);
+      background: linear-gradient(145deg, rgba(255,255,255,0.16), rgba(255,255,255,0.045));
+      backdrop-filter: blur(24px) saturate(160%);
+      -webkit-backdrop-filter: blur(24px) saturate(160%);
+      box-shadow: 0 32px 90px rgba(0, 0, 0, 0.42), inset 0 1px 0 rgba(255,255,255,0.22);
+      pointer-events: auto;
+    }
+    .startCard h1 {
+      margin: 0 0 10px;
+      font-size: clamp(30px, 6vw, 52px);
+      letter-spacing: -0.06em;
+      line-height: 0.94;
+    }
+    .startCard p {
+      margin: 0 auto 18px;
+      max-width: 33ch;
+      color: var(--muted);
+      font-size: 14px;
+      line-height: 1.45;
+    }
+    button {
+      appearance: none;
+      border: 1px solid rgba(255,255,255,0.22);
+      background: linear-gradient(180deg, rgba(255,255,255,0.94), rgba(190,230,255,0.88));
+      color: #06101b;
+      border-radius: 999px;
+      padding: 13px 22px;
+      font-size: 14px;
+      font-weight: 800;
+      letter-spacing: 0.02em;
+      cursor: pointer;
+      box-shadow: 0 18px 42px rgba(120,220,255,0.20);
+    }
+    #cursor {
+      position: fixed;
+      width: 18px;
+      height: 18px;
+      border-radius: 50%;
+      margin-left: -9px;
+      margin-top: -9px;
+      opacity: 0;
+      border: 2px solid rgba(240, 252, 255, 0.94);
+      box-shadow: 0 0 18px rgba(130, 225, 255, 0.95), 0 0 40px rgba(130, 225, 255, 0.35);
+      pointer-events: none;
+      transform: translate3d(-100px,-100px,0);
+      transition: opacity 150ms ease, width 130ms ease, height 130ms ease, margin 130ms ease;
+    }
+    #cursor.pinching {
+      width: 30px;
+      height: 30px;
+      margin-left: -15px;
+      margin-top: -15px;
+      background: rgba(155, 231, 255, 0.18);
+    }
+    #flash {
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      opacity: 0;
+      background: radial-gradient(circle at center, rgba(150,230,255,0.34), transparent 36%);
+      transition: opacity 420ms ease;
+    }
+    .footerHint {
+      position: fixed;
+      left: 50%;
+      bottom: max(18px, env(safe-area-inset-bottom));
+      transform: translateX(-50%);
+      padding: 10px 14px;
+      border-radius: 999px;
+      color: rgba(245,250,255,0.78);
+      background: rgba(4, 10, 22, 0.32);
+      border: 1px solid rgba(210, 240, 255, 0.12);
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+      font-size: 12px;
+      white-space: nowrap;
+    }
+    .hidden { display: none !important; }
+    @media (max-width: 720px) {
+      .hud { width: min(330px, calc(100vw - 28px)); left: 14px; top: 14px; padding: 12px 13px; border-radius: 18px; }
+      .mainStatus { font-size: 16px; }
+      .footerHint { font-size: 11px; max-width: calc(100vw - 24px); overflow: hidden; text-overflow: ellipsis; }
+    }
+  </style>
+</head>
+<body>
+  <div id="app">
+    <video id="webcam" playsinline muted autoplay></video>
+    <canvas id="threeCanvas"></canvas>
+    <div id="uiLayer">
+      <div class="hud">
+        <div class="title"><span class="pulse"></span> Pinch Box Studio</div>
+        <div id="mainStatus" class="mainStatus">Tap Start</div>
+        <div id="hint" class="hint">Pinch lalu drag untuk menggambar kotak. Lepas pinch untuk mengunci model di area itu.</div>
+        <div class="stats">
+          <div>Hands: <span id="handsCount">0</span></div>
+          <div>Boxes: <span id="boxCount">0</span></div>
+          <div>Pinch: <span id="pinchValue">0.000</span></div>
+          <div>Model: <span id="modelName">-</span></div>
+        </div>
+      </div>
+      <div id="startCard" class="startCard">
+        <h1>Draw AR Boxes</h1>
+        <p>Pinch, drag, release. Setiap kotak terkunci permanen dan otomatis mendapat model 3D berbeda.</p>
+        <button id="startBtn">Start AR</button>
+      </div>
+      <div id="cursor"></div>
+      <div id="flash"></div>
+      <div class="footerHint">Pinch + drag = create box · C = clear saved boxes</div>
+    </div>
+  </div>
+
+  <script src="https://cdn.jsdelivr.net/npm/@mediapipe/hands/hands.js"></script>
+  <script type="module">
+    import * as THREE from 'https://unpkg.com/three@0.160.0/build/three.module.js';
+    import { GLTFLoader } from 'https://unpkg.com/three@0.160.0/examples/jsm/loaders/GLTFLoader.js';
+    import * as SkeletonUtils from 'https://unpkg.com/three@0.160.0/examples/jsm/utils/SkeletonUtils.js';
+
+    const MODELS = [
+      { name: 'Phoenix', path: './models/real-time_bones_demo_phoenix_bird.glb', fit: 0.72, rotate: 0.35 },
+      { name: 'Fantasy Butterfly', path: './models/fantasy_butterfly_animation.glb', fit: 0.78, rotate: 0.22 },
+      { name: 'Minecraft Bee', path: './models/minecraft_-_bee.glb', fit: 0.72, rotate: 0.42 },
+      { name: 'Minecraft Tree', path: './models/minecraft_tree.glb', fit: 0.86, rotate: 0.18 },
+      { name: 'Crystal Heart', path: './models/crystal_heart.glb', fit: 0.72, rotate: 0.34 },
+      { name: 'Animated Butterfly', path: './models/animated_butterfly.glb', fit: 0.78, rotate: 0.24 }
+    ];
+
+    const video = document.getElementById('webcam');
+    const canvas = document.getElementById('threeCanvas');
+    const startCard = document.getElementById('startCard');
+    const startBtn = document.getElementById('startBtn');
+    const mainStatus = document.getElementById('mainStatus');
+    const hint = document.getElementById('hint');
+    const handsCountEl = document.getElementById('handsCount');
+    const boxCountEl = document.getElementById('boxCount');
+    const pinchValueEl = document.getElementById('pinchValue');
+    const modelNameEl = document.getElementById('modelName');
+    const cursorEl = document.getElementById('cursor');
+    const flashEl = document.getElementById('flash');
+
+    const loader = new GLTFLoader();
+    const clock = new THREE.Clock();
+    const modelCache = new Map();
+    const mixers = [];
+    const portals = [];
+    const STORAGE_KEY = 'ar-pinch-box-studio-v1';
+
+    let renderer, scene, camera, root;
+    let hands;
+    let stream;
+    let isRunning = false;
+    let processing = false;
+    let lastVideoTime = -1;
+    let viewport = { w: window.innerWidth, h: window.innerHeight };
+
+    let handPoint = null;
+    let smoothedPoint = null;
+    let pinchDistance = 0;
+    let isPinching = false;
+    let wasPinching = false;
+    let drawing = null;
+    let preview = null;
+    let nextModelIndex = 0;
+    let lastCommitTime = 0;
+
+    const PINCH_ON = 0.065;
+    const PINCH_OFF = 0.092;
+    const MIN_BOX = 84;
+    const MAX_BOXES = 24;
+
+    initThree();
+    restoreSavedBoxes();
+    animate();
+
+    startBtn.addEventListener('click', startAR);
+    window.addEventListener('resize', onResize);
+    window.addEventListener('keydown', (event) => {
+      if (event.key.toLowerCase() === 'c') clearBoxes();
+    });
+
+    async function startAR() {
+      try {
+        setStatus('Starting camera...', 'Izinkan kamera, lalu pinch + drag untuk bikin kotak.');
+        stream = await navigator.mediaDevices.getUserMedia({
+          video: {
+            facingMode: 'user',
+            width: { ideal: 1280 },
+            height: { ideal: 720 },
+            frameRate: { ideal: 30, max: 60 }
+          },
+          audio: false
+        });
+        video.srcObject = stream;
+        await video.play();
+
+        await initHands();
+        isRunning = true;
+        startCard.classList.add('hidden');
+        setStatus('Pinch + drag', 'Cubit di titik awal, geser tangan, lalu lepas untuk mengunci kotak.');
+        loopHands();
+      } catch (error) {
+        console.error(error);
+        setStatus('Camera error', error?.message || 'Kamera gagal dibuka. Coba Chrome dan izinkan kamera.');
+      }
+    }
+
+    async function initHands() {
+      if (hands) return;
+      hands = new window.Hands({
+        locateFile: (file) => `https://cdn.jsdelivr.net/npm/@mediapipe/hands/${file}`
+      });
+      hands.setOptions({
+        maxNumHands: 1,
+        modelComplexity: 1,
+        selfieMode: false,
+        minDetectionConfidence: 0.45,
+        minTrackingConfidence: 0.45
+      });
+      hands.onResults(onHandResults);
+    }
+
+    async function loopHands() {
+      if (!isRunning || !hands) return;
+      requestAnimationFrame(loopHands);
+      if (processing) return;
+      if (!video.videoWidth || !video.videoHeight) return;
+      if (video.currentTime === lastVideoTime) return;
+      lastVideoTime = video.currentTime;
+      processing = true;
+      try {
+        await hands.send({ image: video });
+      } catch (error) {
+        console.warn('MediaPipe send failed:', error);
+      } finally {
+        processing = false;
+      }
+    }
+
+    function onHandResults(results) {
+      const landmarks = results.multiHandLandmarks?.[0];
+      handsCountEl.textContent = String(results.multiHandLandmarks?.length || 0);
+      if (!landmarks) {
+        handPoint = null;
+        isPinching = false;
+        cursorEl.style.opacity = '0';
+        updatePinchState();
+        return;
+      }
+
+      const thumb = landmarks[4];
+      const index = landmarks[8];
+      const rawX = (1 - ((thumb.x + index.x) / 2)) * viewport.w;
+      const rawY = ((thumb.y + index.y) / 2) * viewport.h;
+      const z = ((thumb.z + index.z) / 2);
+
+      pinchDistance = Math.hypot(thumb.x - index.x, thumb.y - index.y, (thumb.z - index.z) * 0.45);
+      if (!isPinching && pinchDistance < PINCH_ON) isPinching = true;
+      if (isPinching && pinchDistance > PINCH_OFF) isPinching = false;
+
+      handPoint = { x: rawX, y: rawY, z };
+      if (!smoothedPoint) smoothedPoint = { ...handPoint };
+      smoothedPoint.x = lerp(smoothedPoint.x, handPoint.x, 0.36);
+      smoothedPoint.y = lerp(smoothedPoint.y, handPoint.y, 0.36);
+      smoothedPoint.z = lerp(smoothedPoint.z, handPoint.z, 0.28);
+
+      cursorEl.style.opacity = '1';
+      cursorEl.style.transform = `translate3d(${smoothedPoint.x}px, ${smoothedPoint.y}px, 0)`;
+      cursorEl.classList.toggle('pinching', isPinching);
+      pinchValueEl.textContent = pinchDistance.toFixed(3);
+
+      updatePinchState();
+    }
+
+    function updatePinchState() {
+      const now = performance.now();
+
+      if (isPinching && !wasPinching && smoothedPoint && now - lastCommitTime > 450) {
+        drawing = {
+          start: { x: smoothedPoint.x, y: smoothedPoint.y },
+          end: { x: smoothedPoint.x, y: smoothedPoint.y }
+        };
+        preview = createPreviewBox();
+        root.add(preview.group);
+        setStatus('Drawing box...', 'Tetap pinch sambil geser tangan. Lepas pinch untuk mengunci.');
+      }
+
+      if (isPinching && drawing && smoothedPoint) {
+        drawing.end.x = smoothedPoint.x;
+        drawing.end.y = smoothedPoint.y;
+        updatePreviewBox();
+      }
+
+      if (!isPinching && wasPinching && drawing) {
+        const rect = normalizedRect(drawing.start, drawing.end);
+        if (rect.w >= MIN_BOX && rect.h >= MIN_BOX) {
+          commitBox(rect);
+          pulseFlash();
+        } else {
+          setStatus('Too small', 'Bikin kotaknya lebih besar. Pinch lalu tarik lebih jauh.');
+        }
+        if (preview) {
+          root.remove(preview.group);
+          disposeObject(preview.group);
+          preview = null;
+        }
+        drawing = null;
+        lastCommitTime = now;
+      }
+
+      wasPinching = isPinching;
+
+      if (!drawing && portals.length === 0 && isRunning) {
+        setStatus(handPoint ? 'Ready to draw' : 'Show your hand', 'Pinch lalu drag untuk bikin kotak pertama.');
+      }
+    }
+
+    function initThree() {
+      renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true, powerPreference: 'high-performance' });
+      renderer.setClearColor(0x000000, 0);
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+      scene = new THREE.Scene();
+      root = new THREE.Group();
+      scene.add(root);
+
+      camera = new THREE.OrthographicCamera(0, viewport.w, viewport.h, 0, -1200, 1200);
+      camera.position.set(0, 0, 800);
+      camera.lookAt(0, 0, 0);
+      onResize();
+
+      const ambient = new THREE.AmbientLight(0xffffff, 2.2);
+      scene.add(ambient);
+      const key = new THREE.DirectionalLight(0xffffff, 2.1);
+      key.position.set(240, -420, 620);
+      scene.add(key);
+      const cyan = new THREE.PointLight(0x8beaff, 2.4, 900);
+      cyan.position.set(viewport.w * 0.5, viewport.h * 0.35, 240);
+      scene.add(cyan);
+    }
+
+    function onResize() {
+      viewport = { w: window.innerWidth, h: window.innerHeight };
+      renderer?.setSize(viewport.w, viewport.h, false);
+      if (camera) {
+        camera.left = 0;
+        camera.right = viewport.w;
+        camera.top = 0;
+        camera.bottom = viewport.h;
+        camera.updateProjectionMatrix();
+      }
+    }
+
+    function animate() {
+      requestAnimationFrame(animate);
+      const dt = Math.min(clock.getDelta(), 0.05);
+      mixers.forEach((m) => m.update(dt));
+
+      portals.forEach((portal) => {
+        const t = performance.now() * 0.001;
+        portal.group.rotation.y = Math.sin(t * 0.44 + portal.id) * 0.10;
+        portal.group.rotation.x = Math.cos(t * 0.38 + portal.id) * 0.045;
+        portal.modelRoot.rotation.y += dt * portal.rotate;
+        portal.modelRoot.position.y = Math.sin(t * 1.6 + portal.id) * portal.floatAmp;
+        portal.line.material.opacity = 0.54 + Math.sin(t * 2.1 + portal.id) * 0.14;
+        portal.cornerDots.forEach((dot, i) => {
+          dot.material.opacity = 0.68 + Math.sin(t * 2.4 + i) * 0.22;
+        });
+      });
+
+      if (preview) {
+        const t = performance.now() * 0.001;
+        preview.line.material.opacity = 0.72 + Math.sin(t * 7) * 0.18;
+      }
+
+      renderer.render(scene, camera);
+    }
+
+    function createPreviewBox() {
+      const group = new THREE.Group();
+      const line = new THREE.LineSegments(new THREE.BufferGeometry(), new THREE.LineBasicMaterial({
+        color: 0xe8fbff,
+        transparent: true,
+        opacity: 0.88,
+        linewidth: 2
+      }));
+      group.add(line);
+      return { group, line };
+    }
+
+    function updatePreviewBox() {
+      if (!preview || !drawing) return;
+      const rect = normalizedRect(drawing.start, drawing.end);
+      const depth = Math.max(26, Math.min(rect.w, rect.h) * 0.34);
+      preview.group.position.set(rect.x + rect.w / 2, rect.y + rect.h / 2, 0);
+      updateBoxGeometry(preview.line, rect.w, rect.h, depth);
+    }
+
+    async function commitBox(rect) {
+      if (portals.length >= MAX_BOXES) return;
+      const modelIndex = nextModelIndex % MODELS.length;
+      nextModelIndex++;
+      const modelConfig = MODELS[modelIndex];
+      modelNameEl.textContent = modelConfig.name;
+      setStatus('Box locked', `${modelConfig.name} ditanam di kotak. Pinch lagi untuk bikin kotak berikutnya.`);
+      const portal = await createPortal(rect, modelIndex);
+      portals.push(portal);
+      root.add(portal.group);
+      updateCounters();
+      saveBoxes();
+    }
+
+    async function createPortal(rect, modelIndex) {
+      const config = MODELS[modelIndex];
+      const group = new THREE.Group();
+      group.position.set(rect.x + rect.w / 2, rect.y + rect.h / 2, 0);
+      group.userData.rect = rect;
+
+      const depth = Math.max(42, Math.min(rect.w, rect.h) * 0.46);
+      const line = new THREE.LineSegments(new THREE.BufferGeometry(), new THREE.LineBasicMaterial({
+        color: 0xbdefff,
+        transparent: true,
+        opacity: 0.68
+      }));
+      updateBoxGeometry(line, rect.w, rect.h, depth);
+      group.add(line);
+
+      const cornerDots = createCornerDots(rect.w, rect.h, depth);
+      cornerDots.forEach((dot) => group.add(dot));
+
+      const planeGlow = createGlowPlane(rect.w, rect.h);
+      group.add(planeGlow);
+
+      const modelRoot = new THREE.Group();
+      modelRoot.position.z = depth * 0.08;
+      group.add(modelRoot);
+
+      try {
+        const loaded = await loadModel(config.path);
+        const modelScene = SkeletonUtils.clone(loaded.scene);
+        prepareModel(modelScene, Math.min(rect.w, rect.h) * config.fit);
+        modelRoot.add(modelScene);
+
+        if (loaded.animations?.length) {
+          const mixer = new THREE.AnimationMixer(modelScene);
+          loaded.animations.forEach((clip) => mixer.clipAction(clip).play());
+          mixers.push(mixer);
+        }
+      } catch (error) {
+        console.warn('Model failed, fallback used:', config.path, error);
+        modelRoot.add(createFallbackModel(Math.min(rect.w, rect.h) * 0.38));
+      }
+
+      return {
+        id: portals.length + 1,
+        rect,
+        modelIndex,
+        group,
+        line,
+        modelRoot,
+        cornerDots,
+        rotate: config.rotate,
+        floatAmp: Math.max(4, Math.min(rect.w, rect.h) * 0.022)
+      };
+    }
+
+    function updateBoxGeometry(line, w, h, d) {
+      const x = w / 2;
+      const y = h / 2;
+      const z = d / 2;
+      const p = [
+        [-x,-y,-z], [x,-y,-z], [x,-y,-z], [x,y,-z], [x,y,-z], [-x,y,-z], [-x,y,-z], [-x,-y,-z],
+        [-x,-y,z], [x,-y,z], [x,-y,z], [x,y,z], [x,y,z], [-x,y,z], [-x,y,z], [-x,-y,z],
+        [-x,-y,-z], [-x,-y,z], [x,-y,-z], [x,-y,z], [x,y,-z], [x,y,z], [-x,y,-z], [-x,y,z]
+      ];
+      const arr = new Float32Array(p.flat());
+      line.geometry.dispose();
+      line.geometry = new THREE.BufferGeometry();
+      line.geometry.setAttribute('position', new THREE.BufferAttribute(arr, 3));
+    }
+
+    function createCornerDots(w, h, d) {
+      const x = w / 2, y = h / 2, z = d / 2;
+      const positions = [
+        [-x,-y,-z], [x,-y,-z], [x,y,-z], [-x,y,-z],
+        [-x,-y,z], [x,-y,z], [x,y,z], [-x,y,z]
+      ];
+      const radius = Math.max(3.5, Math.min(w, h) * 0.018);
+      const geo = new THREE.SphereGeometry(radius, 14, 14);
+      return positions.map((pos) => {
+        const mat = new THREE.MeshBasicMaterial({ color: 0xeaffff, transparent: true, opacity: 0.86 });
+        const dot = new THREE.Mesh(geo, mat);
+        dot.position.set(pos[0], pos[1], pos[2]);
+        return dot;
+      });
+    }
+
+    function createGlowPlane(w, h) {
+      const geo = new THREE.PlaneGeometry(w, h);
+      const mat = new THREE.MeshBasicMaterial({
+        color: 0x7ce8ff,
+        transparent: true,
+        opacity: 0.075,
+        depthWrite: false,
+        blending: THREE.AdditiveBlending
+      });
+      const mesh = new THREE.Mesh(geo, mat);
+      mesh.position.z = -Math.max(10, Math.min(w, h) * 0.22);
+      return mesh;
+    }
+
+    async function loadModel(path) {
+      if (modelCache.has(path)) return modelCache.get(path);
+      const promise = new Promise((resolve, reject) => loader.load(path, resolve, undefined, reject));
+      modelCache.set(path, promise);
+      return promise;
+    }
+
+    function prepareModel(object, targetSize) {
+      object.traverse((child) => {
+        if (child.isMesh) {
+          child.frustumCulled = false;
+          if (child.material) {
+            const mats = Array.isArray(child.material) ? child.material : [child.material];
+            mats.forEach((mat) => {
+              mat.needsUpdate = true;
+              if ('emissive' in mat) {
+                mat.emissive = mat.emissive || new THREE.Color(0x000000);
+                mat.emissiveIntensity = Math.max(mat.emissiveIntensity || 0, 0.12);
+              }
+            });
+          }
+        }
+      });
+      const box = new THREE.Box3().setFromObject(object);
+      const size = new THREE.Vector3();
+      const center = new THREE.Vector3();
+      box.getSize(size);
+      box.getCenter(center);
+      object.position.sub(center);
+      const maxDim = Math.max(size.x, size.y, size.z) || 1;
+      const scale = targetSize / maxDim;
+      object.scale.setScalar(scale);
+    }
+
+    function createFallbackModel(size) {
+      const group = new THREE.Group();
+      const geo = new THREE.IcosahedronGeometry(size, 2);
+      const mat = new THREE.MeshStandardMaterial({
+        color: 0x9be7ff,
+        emissive: 0x105a8f,
+        emissiveIntensity: 1.4,
+        roughness: 0.35,
+        metalness: 0.25
+      });
+      const mesh = new THREE.Mesh(geo, mat);
+      group.add(mesh);
+      return group;
+    }
+
+    function normalizedRect(a, b) {
+      const x1 = clamp(Math.min(a.x, b.x), 0, viewport.w);
+      const y1 = clamp(Math.min(a.y, b.y), 0, viewport.h);
+      const x2 = clamp(Math.max(a.x, b.x), 0, viewport.w);
+      const y2 = clamp(Math.max(a.y, b.y), 0, viewport.h);
+      return { x: x1, y: y1, w: x2 - x1, h: y2 - y1 };
+    }
+
+    function saveBoxes() {
+      const data = portals.map((p) => ({ rect: p.rect, modelIndex: p.modelIndex }));
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(data));
+    }
+
+    async function restoreSavedBoxes() {
+      try {
+        const saved = JSON.parse(localStorage.getItem(STORAGE_KEY) || '[]');
+        for (const item of saved.slice(0, MAX_BOXES)) {
+          const portal = await createPortal(item.rect, item.modelIndex % MODELS.length);
+          portals.push(portal);
+          root.add(portal.group);
+          nextModelIndex = Math.max(nextModelIndex, item.modelIndex + 1);
+        }
+        updateCounters();
+      } catch (error) {
+        console.warn('Restore failed:', error);
+      }
+    }
+
+    function clearBoxes() {
+      portals.splice(0).forEach((p) => {
+        root.remove(p.group);
+        disposeObject(p.group);
+      });
+      mixers.splice(0);
+      localStorage.removeItem(STORAGE_KEY);
+      nextModelIndex = 0;
+      updateCounters();
+      setStatus('Cleared', 'Semua kotak dihapus. Pinch + drag untuk bikin lagi.');
+    }
+
+    function updateCounters() {
+      boxCountEl.textContent = String(portals.length);
+      modelNameEl.textContent = MODELS[nextModelIndex % MODELS.length]?.name || '-';
+    }
+
+    function setStatus(status, message) {
+      mainStatus.textContent = status;
+      hint.textContent = message;
+    }
+
+    function pulseFlash() {
+      flashEl.style.opacity = '1';
+      setTimeout(() => { flashEl.style.opacity = '0'; }, 80);
+    }
+
+    function disposeObject(obj) {
+      obj.traverse((child) => {
+        if (child.geometry) child.geometry.dispose?.();
+        if (child.material) {
+          const mats = Array.isArray(child.material) ? child.material : [child.material];
+          mats.forEach((mat) => mat.dispose?.());
+        }
+      });
+    }
+
+    function lerp(a, b, t) { return a + (b - a) * t; }
+    function clamp(v, min, max) { return Math.max(min, Math.min(max, v)); }
+  </script>
+</body>
+</html>
